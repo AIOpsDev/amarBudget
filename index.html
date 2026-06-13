@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>আমার বাজেট | Amar Budget Pro</title>
+    
+    <!-- PWA Basic Tags -->
+    <meta name="theme-color" content="#D12053">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <link rel="manifest" href="data:application/json,{'name':'Amar Budget','short_name':'Budget','start_url':'.','display':'standalone','background_color':'#FDF2F5','theme_color':'#D12053'}">
+
+    <!-- Favicon -->
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='25' fill='%23D12053'/><text x='50%' y='55%' font-size='70' font-weight='bold' fill='white' text-anchor='middle' dominant-baseline='middle' font-family='sans-serif'>৳</text></svg>">
+    
+    <!-- Dependencies -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.25/jspdf.plugin.autotable.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js" defer></script>
+    
+    <!-- Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Hind+Siliguri:wght@400;600;700&display=swap" rel="stylesheet">
+    
+    <style>
+        [x-cloak] { display: none !important; }
+        body { 
+            font-family: 'Inter', 'Hind Siliguri', sans-serif; 
+            background: #FDF2F5; 
+            color: #1d1d1f; 
+            -webkit-font-smoothing: antialiased; 
+        }
+        .brand-pink { background-color: #D12053; }
+        .brand-text { color: #D12053; }
+        .tab-active { background: #D12053 !important; color: white !important; transform: scale(1.05); }
+        .transition-all { transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1); }
+        ::-webkit-scrollbar { width: 5px; }
+        ::-webkit-scrollbar-thumb { background: #D1205333; border-radius: 10px; }
+    </style>
+</head>
+<body class="p-4 md:p-10" x-data="financeApp()" x-init="init()">
+
+    <div class="max-w-xl mx-auto">
+        <!-- Header -->
+        <header class="flex justify-between items-center mb-8 bg-white p-4 rounded-3xl shadow-sm border-b-2 border-pink-100">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 brand-pink rounded-xl flex items-center justify-center shadow-lg shadow-pink-200">
+                    <span class="text-white text-2xl font-bold">৳</span>
+                </div>
+                <div>
+                    <h1 class="text-xl font-extrabold tracking-tight brand-text leading-tight">আমার বাজেট</h1>
+                    <p class="text-[10px] text-gray-400 font-bold uppercase tracking-widest">Personal Tracker</p>
+                </div>
+            </div>
+            <button @click="generatePDF()" class="p-2 rounded-full hover:bg-pink-50 text-pink-600 transition-all">
+                <i data-lucide="file-down" class="w-5 h-5"></i>
+            </button>
+        </header>
+
+        <!-- Balance Card -->
+        <div :class="calculateBalance() < 0 ? 'bg-gray-900' : 'brand-pink'" 
+             class="p-8 rounded-[2.5rem] mb-8 text-white shadow-2xl relative overflow-hidden transition-all duration-500">
+            <div class="relative z-10 text-center">
+                <p class="text-[10px] font-bold opacity-70 uppercase tracking-[0.2em] mb-1">Current Balance</p>
+                <h2 class="text-5xl font-bold tracking-tighter mb-8" x-text="(calculateBalance() < 0 ? '-৳' : '৳') + formatCurrency(calculateBalance())"></h2>
+                
+                <template x-if="calculateBalance() < 0">
+                    <div class="mb-6 flex justify-center">
+                        <span class="bg-red-500/30 border border-red-500/50 px-4 py-1 rounded-full text-[10px] font-bold uppercase tracking-widest">Debt Alert</span>
+                    </div>
+                </template>
+                
+                <div class="flex gap-3">
+                    <button @click="openModal('expense')" class="flex-1 bg-white text-[#D12053] py-4 rounded-2xl font-bold flex items-center justify-center gap-2 hover:scale-[1.02] active:scale-95 transition-all shadow-lg">
+                        <i data-lucide="plus" class="w-5 h-5"></i> Add Transaction
+                    </button>
+                    <button @click="showManageModal = true" class="flex-1 bg-white/10 backdrop-blur-md text-white py-4 rounded-2xl font-bold flex items-center justify-center gap-2 hover:bg-white/20 active:scale-95 transition-all border border-white/20">
+                        <i data-lucide="settings-2" class="w-5 h-5"></i> Manage AutoPay
+                    </button>
+                </div>
+            </div>
+
+            <!-- Chart Background -->
+            <div class="absolute right-0 bottom-0 left-0 h-32 opacity-20 pointer-events-none">
+                <svg width="100%" height="100%" viewBox="0 0 100 40" preserveAspectRatio="none">
+                    <path :d="generateChartPath()" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+                </svg>
+            </div>
+        </div>
+
+        <!-- Activity -->
+        <section class="pb-24">
+            <div class="flex justify-between items-end mb-6 px-2">
+                <h3 class="text-lg font-bold text-gray-800 tracking-tight">Activity Log</h3>
+                <div class="flex gap-4 text-[10px] font-bold uppercase tracking-widest">
+                    <span class="text-green-600" x-text="'In: ৳' + formatCurrency(totalIn)"></span>
+                    <span class="text-pink-600" x-text="'Out: ৳' + formatCurrency(totalOut)"></span>
+                </div>
+            </div>
+
+            <div class="space-y-6">
+                <template x-for="(group, date) in groupedTransactions" :key="date">
+                    <div>
+                        <h4 class="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-3 px-2 flex items-center gap-2">
+                            <span class="w-1 h-1 bg-gray-300 rounded-full"></span>
+                            <span x-text="date"></span>
+                        </h4>
+                        <div class="space-y-3">
+                            <template x-for="item in group" :key="item.id">
+                                <div class="bg-white p-4 rounded-3xl flex justify-between items-center shadow-sm hover:shadow-md transition-all border border-transparent hover:border-pink-100 group">
+                                    <div class="flex items-center gap-4">
+                                        <div :class="item.type === 'income' ? 'bg-green-50 text-green-600' : 'bg-pink-50 text-pink-600'" class="p-3 rounded-2xl">
+                                            <i :data-lucide="getCategoryIcon(item.category)" class="w-5 h-5"></i>
+                                        </div>
+                                        <div>
+                                            <p class="font-bold text-gray-800 text-sm" x-text="item.title || item.category"></p>
+                                            <div class="flex items-center gap-2">
+                                                <p class="text-[10px] text-gray-400 font-medium" x-text="formatTime(item.timestamp)"></p>
+                                                <template x-if="item.recurrence && item.recurrence.frequency !== 'Once'">
+                                                    <span class="text-[8px] bg-blue-50 text-blue-600 px-1.5 py-0.5 rounded font-bold uppercase" x-text="item.recurrence.frequency"></span>
+                                                </template>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="flex items-center gap-3">
+                                        <p class="font-bold text-sm" :class="item.type === 'income' ? 'text-green-600' : 'text-pink-600'" 
+                                           x-text="(item.type === 'income' ? '+' : '-') + '৳' + formatCurrency(item.amount)"></p>
+                                        <div class="flex opacity-0 group-hover:opacity-100 transition-opacity gap-1">
+                                            <button @click="editItem(item)" class="p-1.5 text-gray-400 hover:text-blue-500"><i data-lucide="edit-3" class="w-4 h-4"></i></button>
+                                            <button @click="deleteItem(item.id)" class="p-1.5 text-gray-400 hover:text-red-500"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </template>
+                        </div>
+                    </div>
+                </template>
+                
+                <template x-if="transactions.length === 0">
+                    <div class="text-center py-12">
+                        <div class="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4 text-gray-300">
+                            <i data-lucide="wallet" class="w-8 h-8"></i>
+                        </div>
+                        <p class="text-gray-400 font-medium italic">Empty History</p>
+                    </div>
+                </template>
+            </div>
+        </section>
+
+        <!-- Add/Edit Transaction Modal -->
+        <div x-show="showModal" x-cloak class="fixed inset-0 bg-pink-900/40 backdrop-blur-sm flex items-end md:items-center justify-center z-50 p-0 md:p-4">
+            <div @click.away="showModal = false" class="bg-white rounded-t-[2.5rem] md:rounded-[2.5rem] p-8 w-full max-w-md shadow-2xl transition-all">
+                <div class="flex justify-between items-center mb-6">
+                    <h2 class="text-xl font-bold brand-text" x-text="editingId ? 'Edit Entry' : 'Add Entry'"></h2>
+                    <button @click="showModal = false" class="text-gray-400"><i data-lucide="x" class="w-6 h-6"></i></button>
+                </div>
+
+                <div class="flex bg-gray-100 p-1 rounded-2xl mb-6">
+                    <button @click="entryType = 'income'" :class="entryType === 'income' ? 'tab-active' : 'text-gray-500'" class="flex-1 py-2.5 rounded-xl text-xs font-bold transition-all">Income</button>
+                    <button @click="entryType = 'expense'" :class="entryType === 'expense' ? 'tab-active' : 'text-gray-500'" class="flex-1 py-2.5 rounded-xl text-xs font-bold transition-all">Expense</button>
+                </div>
+
+                <div class="space-y-4">
+                    <div class="grid grid-cols-4 gap-2">
+                        <template x-for="cat in categories" :key="cat.name">
+                            <button @click="formCategory = cat.name" 
+                                    :class="formCategory === cat.name ? 'border-[#D12053] bg-pink-50 text-[#D12053]' : 'border-gray-100 text-gray-400'" 
+                                    class="flex flex-col items-center gap-1 p-2 border-2 rounded-xl transition-all">
+                                <i :data-lucide="cat.icon" class="w-4 h-4"></i>
+                                <span class="text-[8px] font-bold uppercase" x-text="cat.name"></span>
+                            </button>
+                        </template>
+                    </div>
+
+                    <input x-model="formTitle" type="text" placeholder="Description (Optional)" class="w-full p-4 bg-gray-50 border border-gray-100 rounded-2xl outline-none focus:border-pink-500 font-medium">
+                    <div class="relative">
+                        <span class="absolute left-4 top-1/2 -translate-y-1/2 font-bold text-gray-400">৳</span>
+                        <input x-model="formAmount" type="number" placeholder="0.00" class="w-full p-4 pl-8 bg-gray-50 border border-gray-100 rounded-2xl outline-none focus:border-pink-500 text-2xl font-bold">
+                    </div>
+
+                    <div class="pt-2">
+                        <label class="block text-[10px] font-bold text-gray-400 uppercase mb-2 ml-2 tracking-widest">Frequency</label>
+                        <select x-model="formFreq" class="w-full p-4 bg-gray-50 border border-gray-100 rounded-2xl outline-none font-bold" :class="formFreq !== 'Once' ? 'text-blue-600 border-blue-100 bg-blue-50' : 'text-gray-700'">
+                            <option value="Once">Once Only</option>
+                            <option value="Daily">Every Day</option>
+                            <option value="Weekly">Every Week</option>
+                            <option value="Monthly">Every Month</option>
+                        </select>
+                    </div>
+
+                    <button @click="saveEntry()" class="w-full py-4 mt-4 brand-pink text-white rounded-2xl font-bold shadow-lg shadow-pink-200 active:scale-95 transition-all">
+                        Confirm
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Manage Modal -->
+        <div x-show="showManageModal" x-cloak class="fixed inset-0 bg-black/60 backdrop-blur-md flex items-center justify-center z-50 p-4">
+            <div @click.away="showManageModal = false" class="bg-white rounded-[2.5rem] p-8 w-full max-w-md shadow-2xl">
+                <div class="flex justify-between items-center mb-6">
+                    <h2 class="text-xl font-bold brand-text">Recurring Items</h2>
+                    <button @click="showManageModal = false" class="text-gray-400"><i data-lucide="x" class="w-6 h-6"></i></button>
+                </div>
+                
+                <div class="space-y-3 max-h-80 overflow-y-auto pr-2">
+                    <template x-for="item in transactions.filter(t => t.recurrence && t.recurrence.frequency !== 'Once')" :key="item.id">
+                        <div class="flex justify-between items-center p-4 bg-gray-50 rounded-2xl border border-gray-100">
+                            <div class="flex items-center gap-3">
+                                <div class="bg-white p-2 rounded-xl text-pink-600 shadow-sm"><i :data-lucide="getCategoryIcon(item.category)" class="w-4 h-4"></i></div>
+                                <div>
+                                    <p class="font-bold text-sm text-gray-700" x-text="item.title || item.category"></p>
+                                    <p class="text-[9px] text-blue-600 font-bold uppercase tracking-tight" x-text="item.recurrence.frequency"></p>
+                                </div>
+                            </div>
+                            <div class="flex gap-1">
+                                <button @click="editItem(item); showManageModal = false;" class="text-blue-500 p-2"><i data-lucide="edit-3" class="w-4 h-4"></i></button>
+                                <button @click="deleteAutopay(item.id)" class="text-red-400 p-2"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                            </div>
+                        </div>
+                    </template>
+                    <template x-if="transactions.filter(t => t.recurrence && t.recurrence.frequency !== 'Once').length === 0">
+                        <p class="text-center text-gray-400 text-sm italic py-4">No recurring transactions</p>
+                    </template>
+                </div>
+                <button @click="showManageModal = false" class="w-full mt-6 py-4 bg-gray-100 rounded-2xl font-bold text-gray-500">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        function financeApp() {
+            return {
+                DB_KEY: 'amar_budget',
+                transactions: [],
+                categories: [
+                    { name: 'Food', icon: 'utensils' },
+                    { name: 'Transport', icon: 'bus' },
+                    { name: 'Health', icon: 'heart-pulse' },
+                    { name: 'Lifestyle', icon: 'palmtree' },
+                    { name: 'Work', icon: 'briefcase' },
+                    { name: 'Edu', icon: 'graduation-cap' },
+                    { name: 'Home', icon: 'home' },
+                    { name: 'Misc', icon: 'shapes' }
+                ],
+                showModal: false, showManageModal: false, editingId: null,
+                entryType: 'expense', formTitle: '', formAmount: '', formFreq: 'Once', formCategory: 'Food',
+                totalIn: 0, totalOut: 0,
+
+                init() {
+                    const saved = localStorage.getItem(this.DB_KEY);
+                    this.transactions = saved ? JSON.parse(saved) : [];
+                    this.processAutopay(); 
+                    this.updateSummary();
+                    this.refreshIcons();
+                },
+
+                processAutopay() {
+                    const now = new Date();
+                    let updated = false;
+                    const templates = this.transactions.filter(t => t.recurrence?.frequency !== 'Once');
+                    templates.forEach(template => {
+                        let nextDate = new Date(template.timestamp);
+                        const inc = () => {
+                            if (template.recurrence.frequency === 'Daily') nextDate.setDate(nextDate.getDate() + 1);
+                            else if (template.recurrence.frequency === 'Weekly') nextDate.setDate(nextDate.getDate() + 7);
+                            else if (template.recurrence.frequency === 'Monthly') nextDate.setMonth(nextDate.getMonth() + 1);
+                        };
+                        inc();
+                        while (nextDate <= now) {
+                            const instanceId = `AUTO-${template.id}-${nextDate.getTime()}`;
+                            if (!this.transactions.some(t => t.id === instanceId)) {
+                                this.transactions.push({ ...template, id: instanceId, timestamp: nextDate.toISOString(), recurrence: { frequency: 'Once' } });
+                                updated = true;
+                            }
+                            inc();
+                        }
+                    });
+                    if (updated) this.saveToLocal();
+                },
+
+                refreshIcons() { this.$nextTick(() => { if (window.lucide) lucide.createIcons(); }); },
+
+                get groupedTransactions() {
+                    return this.transactions.slice().sort((a,b) => new Date(b.timestamp) - new Date(a.timestamp))
+                        .reduce((groups, t) => {
+                            const date = new Date(t.timestamp).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+                            if (!groups[date]) groups[date] = [];
+                            groups[date].push(t);
+                            return groups;
+                        }, {});
+                },
+
+                calculateBalance() { return this.transactions.reduce((acc, t) => acc + (t.type === 'income' ? t.amount : -t.amount), 0); },
+                getCategoryIcon(catName) { return this.categories.find(c => c.name === catName)?.icon || 'layers'; },
+                formatTime(timestamp) { return new Date(timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true }); },
+                formatCurrency(val) { return Math.abs(val).toLocaleString('en-BD', { minimumFractionDigits: 2 }); },
+                saveToLocal() { localStorage.setItem(this.DB_KEY, JSON.stringify(this.transactions)); },
+
+                updateSummary() {
+                    this.totalIn = this.transactions.filter(t => t.type === 'income').reduce((acc, t) => acc + t.amount, 0);
+                    this.totalOut = this.transactions.filter(t => t.type === 'expense').reduce((acc, t) => acc + t.amount, 0);
+                    this.saveToLocal();
+                    this.refreshIcons();
+                },
+
+                generateChartPath() {
+                    if (this.transactions.length < 2) return "M 0 35 L 100 35";
+                    const sorted = this.transactions.slice().sort((a,b) => new Date(a.timestamp) - new Date(b.timestamp));
+                    let current = 0;
+                    const points = sorted.map(t => current += (t.type === 'income' ? t.amount : -t.amount));
+                    const min = Math.min(...points), max = Math.max(...points), range = max - min || 1;
+                    const coords = points.map((p, i) => ({ x: (i / (points.length - 1)) * 100, y: 35 - ((p - min) / range) * 30 }));
+                    let path = `M ${coords[0].x} ${coords[0].y}`;
+                    for (let i = 0; i < coords.length - 1; i++) { path += ` L ${coords[i+1].x} ${coords[i+1].y}`; }
+                    return path;
+                },
+
+                openModal(type) { 
+                    this.editingId = null; this.entryType = type; this.formTitle = ''; 
+                    this.formAmount = ''; this.formFreq = 'Once'; this.showModal = true; this.refreshIcons();
+                },
+
+                editItem(item) {
+                    this.editingId = item.id; this.entryType = item.type; this.formTitle = item.title;
+                    this.formAmount = item.amount; this.formCategory = item.category;
+                    this.formFreq = item.recurrence?.frequency || 'Once';
+                    this.showModal = true; this.refreshIcons();
+                },
+
+                saveEntry() {
+                    const amt = parseFloat(this.formAmount);
+                    if (isNaN(amt) || amt <= 0) return;
+                    const entryData = {
+                        title: this.formTitle.trim(), amount: amt, type: this.entryType, 
+                        category: this.formCategory, recurrence: { frequency: this.formFreq }
+                    };
+                    if (this.editingId) {
+                        const idx = this.transactions.findIndex(t => t.id === this.editingId);
+                        this.transactions[idx] = { ...this.transactions[idx], ...entryData };
+                    } else {
+                        this.transactions.push({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), ...entryData });
+                    }
+                    this.showModal = false; this.updateSummary();
+                },
+
+                deleteItem(id) { this.transactions = this.transactions.filter(t => t.id !== id); this.updateSummary(); },
+                deleteAutopay(id) {
+                    const idx = this.transactions.findIndex(t => t.id === id);
+                    if (idx > -1) { this.transactions[idx].recurrence = { frequency: 'Once' }; this.updateSummary(); }
+                },
+
+                generatePDF() {
+                    const { jsPDF } = window.jspdf;
+                    const doc = new jsPDF('l', 'mm', 'a4');
+                    doc.setFillColor(209, 32, 83);
+                    doc.rect(0, 0, 297, 40, 'F');
+                    doc.setTextColor(255, 255, 255);
+                    doc.setFontSize(22);
+                    doc.text("Amar Budget | Statement", 14, 25);
+                    doc.setFontSize(10);
+                    const bstTime = new Date().toLocaleString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
+                    doc.text(`Issued on ${bstTime} BST`, 14, 34);
+                    const sumRightX = 283;
+                    doc.text(`Total Income: BDT ${this.totalIn.toFixed(2)}`, sumRightX, 18, { align: 'right' });
+                    doc.text(`Total Expense: BDT ${this.totalOut.toFixed(2)}`, sumRightX, 24, { align: 'right' });
+                    doc.setFont(undefined, 'bold');
+                    doc.text(`Current Balance: BDT ${this.calculateBalance().toFixed(2)}`, sumRightX, 30, { align: 'right' });
+                    const tableData = this.transactions.slice().sort((a,b) => new Date(b.timestamp) - new Date(a.timestamp)).map(t => {
+                        const d = new Date(t.timestamp);
+                        return [`${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}`, d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }), t.category, t.title || '-', t.type === 'income' ? t.amount.toFixed(2) : '-', t.type === 'expense' ? t.amount.toFixed(2) : '-', t.amount.toFixed(2)];
+                    });
+                    doc.autoTable({ startY: 50, head: [['Date', 'Time', 'Category', 'Description', 'Income', 'Expense', 'Balance']], body: tableData, headStyles: { fillColor: [209, 32, 83], halign: 'center' }, columnStyles: { 4: { halign: 'right' }, 5: { halign: 'right' }, 6: { halign: 'right' } }, alternateRowStyles: { fillColor: [253, 232, 239] }, margin: { bottom: 45 } });
+                    const finalY = doc.lastAutoTable.finalY || 150;
+                    doc.setDrawColor(209, 32, 83);
+                    doc.line(14, finalY + 5, 283, finalY + 5);
+                    doc.setTextColor(0,0,0);
+                    doc.text("NET BALANCE", 14, finalY + 12);
+                    doc.text(`${this.calculateBalance().toFixed(2)}`, 283, finalY + 12, { align: 'right' });
+                    const pageCount = doc.internal.getNumberOfPages();
+                    for(let i = 1; i <= pageCount; i++) {
+                        doc.setPage(i);
+                        doc.setFillColor(209, 32, 83);
+                        doc.rect(0, 195, 297, 15, 'F');
+                        doc.setTextColor(255, 255, 255);
+                        doc.text("Amar Budget | Statement", 14, 204);
+                        doc.text(`Page ${i} of ${pageCount}`, 283, 204, { align: 'right' });
+                    }
+                    doc.save(`Statement_${Date.now()}.pdf`);
+                }
+            }
+        }
+    </script>
+</body>
+</html>
