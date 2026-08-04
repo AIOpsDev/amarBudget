@@ -4,16 +4,16 @@
 Amar Budget is a lightweight, privacy-centric budget management tool engineered specifically for the Bangladeshi digital economy. Built on the SFRA (Single-File Reactive Application) paradigm, it eliminates backend latencies and cloud dependencies by treating the browser's local environment as the primary source of truth.
 
 ---
-
+<!--
 ## Screenshots
 
 | Dashboard Interface | Stress Test Analytics |
 | :---: | :---: |
-| <img src="initial%20GUI.jpg" alt="Dashboard Interface" height="480"> | <img src="Screen%20Shot%202026-01-12%20at%2017.44.21.png" alt="Stress Test Result" height="480"> |
+ | <img src="initial%20GUI.jpg" alt="Dashboard Interface" height="480"> | <img src="Screen%20Shot%202026-01-12%20at%2017.44.21.png" alt="Stress Test Result" height="480"> |
 | *Primary User Interface* | *Data Visualization Engine* |
 
 ---
-
+ -->
 ## Core Features
 
 * **Zero-Latency Interface:** Instant state updates powered by Alpine.js reactive proxies.
